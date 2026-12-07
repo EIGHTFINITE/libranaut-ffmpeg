@@ -26,6 +26,7 @@ jobs:
         mkdir "ffmpeg"
         tar -xJf "ffmpeg-master-latest-linux64-gpl.tar.xz" --strip-components=1 -C "ffmpeg"
         rm "ffmpeg-master-latest-linux64-gpl.tar.xz"
+        sudo apt-get install -y lftp
     - name: Download
       shell: bash
       run: |
@@ -72,4 +73,9 @@ jobs:
     - name: Upload
       shell: bash
       run: |
-        curl --retry 12 --retry-all-errors -fsS -X POST -H "Content-Type: multipart/form-data" -F "data=@orig.zip" -F "chapters=@chapters.txt" -F "dur=@dur.txt" "${{ secrets.WORKFLOW_UPLOAD }}${{ inputs.fileid }}"
+        libranaut_new_id=$(curl --retry 12 --retry-all-errors -fsS -X POST -H "Content-Type: multipart/form-data" -F "chapters=@chapters.txt" -F "dur=@dur.txt" "${{ secrets.WORKFLOW_UPLOAD }}${{ inputs.fileid }}")
+        libranaut_full_id=$(printf '%07d' "$libranaut_new_id")
+        libranaut_dir_id=${libranaut_full_id::-3}
+        libranaut_file_id=${libranaut_full_id: -3}
+        LFTP_PASSWORD="${{ secrets.FTP_PASS }}" lftp --env-password sftp://${{ secrets.FTP_USER }}@${{ secrets.FTP_HOST }} -e "set sftp:auto-confirm yes; rm ${{ secrets.FTP_PATH }}$libranaut_dir_id/$libranaut_file_id/orig.zip; put -O ${{ secrets.FTP_PATH }}$libranaut_dir_id/$libranaut_file_id orig.zip; bye"
+        curl --retry 12 --retry-all-errors -fsS "${{ secrets.WORKFLOW_COMPLETE }}$libranaut_new_id"
