@@ -44,26 +44,38 @@ jobs:
       run: |
         IFS=',' read -r -a fileid_array <<< '${{ inputs.fileid }}'
         IFS=',' read -r -a filetype_array <<< '${{ inputs.filetype }}'
+        mkdir "orig"
+        if [ "${#fileid_array[@]}" -gt 1 ]; then
+          echo 'ffconcat version 1.0' > orig.ffcat
+          for i in ${!fileid_array[@]}; do
+            ./ffmpeg/bin/ffmpeg -hide_banner -v fatal -nostats -y -bitexact -i "orig$i.${filetype_array[$i]}" -vn -sn -dn -map_metadata -1 -map 0:a:0 -c:a libmp3lame -b:a 320k -ar 44100 -ac 2 "temp$i.mp3" </dev/null
+            echo "file temp$i.mp3" >> orig.ffcat
+          done
+          ./ffmpeg/bin/ffmpeg -hide_banner -v fatal -nostats -y -bitexact -i orig.ffcat -vn -sn -dn -map_metadata -1 -c copy "orig/orig-320.mp3"
+          rm orig.ffcat
+          for i in ${!fileid_array[@]}; do
+            rm "temp$i.mp3"
+          done
+        else
+          ./ffmpeg/bin/ffmpeg -hide_banner -v fatal -nostats -y -bitexact -i "orig0.${filetype_array[0]}" -vn -sn -dn -map_metadata -1 -map 0:a:0 -c:a libmp3lame -b:a 320k -ar 44100 -ac 2 "orig/orig-320.mp3" </dev/null
+        fi
         if [ "${#fileid_array[@]}" -gt 1 ]; then
           touch chapters.txt
           echo 'ffconcat version 1.0' > orig.ffcat
           for i in ${!fileid_array[@]}; do
-            ./ffmpeg/bin/ffmpeg -hide_banner -v fatal -nostats -y -bitexact -i "orig$i.${filetype_array[$i]}" -vn -sn -dn -map_metadata -1 -map 0:a:0 -c:a libmp3lame -b:a 320k -ar 44100 -ac 2 "temp$i.mp3" </dev/null
+            ./ffmpeg/bin/ffmpeg -hide_banner -v fatal -nostats -y -bitexact -i "orig$i.${filetype_array[$i]}" -vn -sn -dn -map_metadata -1 -map 0:a:0 -c:a libmp3lame -ar 44100 -ac 2 "temp$i.mp3" </dev/null
             rm "orig$i.${filetype_array[$i]}"
             echo "file temp$i.mp3" >> orig.ffcat
             ./ffmpeg/bin/ffprobe -hide_banner -v quiet -select_streams a:0 -show_entries stream=duration -of default=noprint_wrappers=1:nokey=1 -sexagesimal "temp$i.mp3" >> chapters.txt
           done
-          mkdir "orig"
           ./ffmpeg/bin/ffmpeg -hide_banner -v fatal -nostats -y -bitexact -i orig.ffcat -vn -sn -dn -map_metadata -1 -c copy "orig/orig.mp3"
           rm orig.ffcat
           for i in ${!fileid_array[@]}; do
             rm "temp$i.mp3"
           done
           ./ffmpeg/bin/ffprobe -hide_banner -v quiet -select_streams a:0 -show_entries stream=duration -of default=noprint_wrappers=1:nokey=1 -sexagesimal "orig/orig.mp3" > dur.txt
-          truncate -s -1 chapters.txt
         else
-          mkdir "orig"
-          ./ffmpeg/bin/ffmpeg -hide_banner -v fatal -nostats -y -bitexact -i "orig0.${filetype_array[0]}" -vn -sn -dn -map_metadata -1 -map 0:a:0 -c:a libmp3lame -b:a 320k -ar 44100 -ac 2 "orig/orig.mp3" </dev/null
+          ./ffmpeg/bin/ffmpeg -hide_banner -v fatal -nostats -y -bitexact -i "orig0.${filetype_array[0]}" -vn -sn -dn -map_metadata -1 -map 0:a:0 -c:a libmp3lame -ar 44100 -ac 2 "orig/orig.mp3" </dev/null
           rm "orig0.${filetype_array[0]}"
           ./ffmpeg/bin/ffprobe -hide_banner -v quiet -select_streams a:0 -show_entries stream=duration -of default=noprint_wrappers=1:nokey=1 -sexagesimal "orig/orig.mp3" > dur.txt
           cp dur.txt chapters.txt
