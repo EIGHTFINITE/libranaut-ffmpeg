@@ -26,7 +26,7 @@ jobs:
         mkdir "ffmpeg"
         tar -xJf "ffmpeg-master-latest-linux64-gpl.tar.xz" --strip-components=1 -C "ffmpeg"
         rm "ffmpeg-master-latest-linux64-gpl.tar.xz"
-        sudo apt-get install -y lftp
+        sudo apt-get install -y lftp mediainfo
     - name: Download
       shell: bash
       run: |
@@ -48,32 +48,52 @@ jobs:
         libranaut_bitrate='0k'
         if [ "${#fileid_array[@]}" -gt 1 ]; then
           for i in ${!fileid_array[@]}; do
+            libranaut_mediainfo=$(mediainfo "orig$i.${filetype_array[$i]}" | grep -m 1 "Bit rate mode" | head -1)
+            if [[ "${libranaut_mediainfo: -8}" != 'Constant' ]]; then
+              libranaut_bitrate="320k"
+              break
+            fi
+          done
+        else
+          libranaut_mediainfo=$(mediainfo "orig0.${filetype_array[0]}" | grep -m 1 "Bit rate mode" | head -1)
+          if [[ "${libranaut_mediainfo: -8}" != 'Constant' ]]; then
+            libranaut_bitrate="320k"
+          fi
+        fi
+        if [ "${#fileid_array[@]}" -gt 1 ]; then
+          for i in ${!fileid_array[@]}; do
+            if [ "${libranaut_bitrate::-1}" -lt 320 ]; then
+              libranaut_capture=$(./ffmpeg/bin/ffmpeg -hide_banner -v info -nostats -y -bitexact -i "orig$i.${filetype_array[$i]}" -vn -sn -dn -map_metadata -1 -map 0:a:0 -f null - 3>&1 >&2 2>&3 3>&- | grep -m 1 'Audio:' | head -1)
+              IFS=',' read -r -a libranaut_capture <<< "$libranaut_capture"
+              for i in ${!libranaut_capture[@]}; do
+                if [[ ${libranaut_capture[$i]: -5} == ' kb/s' ]]; then
+                  if [ "${libranaut_capture[$i]::-5}" -gt "${libranaut_bitrate::-1}" ]; then
+                    libranaut_bitrate="${libranaut_capture[$i]::-5}k"
+                  fi
+                  break
+                fi
+              done
+            else
+              break
+            fi
+          done
+        else
+          if [ "${libranaut_bitrate::-1}" -lt 320 ]; then
             libranaut_capture=$(./ffmpeg/bin/ffmpeg -hide_banner -v info -nostats -y -bitexact -i "orig0.${filetype_array[0]}" -vn -sn -dn -map_metadata -1 -map 0:a:0 -f null - 3>&1 >&2 2>&3 3>&- | grep -m 1 'Audio:' | head -1)
             IFS=',' read -r -a libranaut_capture <<< "$libranaut_capture"
             for i in ${!libranaut_capture[@]}; do
               if [[ ${libranaut_capture[$i]: -5} == ' kb/s' ]]; then
-                if [ "${libranaut_capture[$i]::-5}" -gt "${libranaut_bitrate::-1}" ]; then
-                  libranaut_bitrate="${libranaut_capture[$i]::-5}k"
-                fi
+                libranaut_bitrate="${libranaut_capture[$i]::-5}k"
                 break
               fi
             done
-          done
-        else
-          libranaut_capture=$(./ffmpeg/bin/ffmpeg -hide_banner -v info -nostats -y -bitexact -i "orig0.${filetype_array[0]}" -vn -sn -dn -map_metadata -1 -map 0:a:0 -f null - 3>&1 >&2 2>&3 3>&- | grep -m 1 'Audio:' | head -1)
-          IFS=',' read -r -a libranaut_capture <<< "$libranaut_capture"
-          for i in ${!libranaut_capture[@]}; do
-            if [[ ${libranaut_capture[$i]: -5} == ' kb/s' ]]; then
-              libranaut_bitrate="${libranaut_capture[$i]::-5}k"
-              break
-            fi
-          done
+          fi
         fi
         if [[ "$libranaut_bitrate" == '0k' ]]; then
           libranaut_bitrate='128k'
         fi
-        if [ "${libranaut_bitrate::-1}" -gt 192 ]; then
-          libranaut_bitrate='192k'
+        if [ "${libranaut_bitrate::-1}" -gt 256 ]; then
+          libranaut_bitrate='256k'
         fi
         if [ "${#fileid_array[@]}" -gt 1 ]; then
           touch chapters.txt
