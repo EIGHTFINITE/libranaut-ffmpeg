@@ -72,6 +72,9 @@ jobs:
         if [[ "$libranaut_bitrate" == '0k' ]]; then
           libranaut_bitrate='128k'
         fi
+        if [ "${libranaut_bitrate::-1}" -gt 192 ]; then
+          libranaut_bitrate='192k'
+        fi
         if [ "${#fileid_array[@]}" -gt 1 ]; then
           touch chapters.txt
           echo 'ffconcat version 1.0' > orig.ffcat
@@ -92,6 +95,22 @@ jobs:
           cp dur.txt chapters.txt
         fi
         libranaut_new_id=$(curl --retry 12 --retry-all-errors -fsS -X POST -H "Content-Type: multipart/form-data" -F "chapters=@chapters.txt" -F "dur=@dur.txt" "${{ secrets.WORKFLOW_UPLOAD }}${{ inputs.fileid }}")
+        if [ "${libranaut_bitrate::-1}" -le 128 ]; then
+          :
+        elif [ "${#fileid_array[@]}" -gt 1 ]; then
+          echo 'ffconcat version 1.0' > orig.ffcat
+          for i in ${!fileid_array[@]}; do
+            ./ffmpeg/bin/ffmpeg -hide_banner -v fatal -nostats -y -bitexact -i "orig$i.${filetype_array[$i]}" -vn -sn -dn -map_metadata -1 -map 0:a:0 -c:a libmp3lame -b:a 128k -ar 44100 -ac 2 "temp$i.mp3" </dev/null
+            echo "file temp$i.mp3" >> orig.ffcat
+          done
+          ./ffmpeg/bin/ffmpeg -hide_banner -v fatal -nostats -y -bitexact -i orig.ffcat -vn -sn -dn -map_metadata -1 -c copy "orig/orig-128.mp3"
+          rm orig.ffcat
+          for i in ${!fileid_array[@]}; do
+            rm "temp$i.mp3"
+          done
+        else
+          ./ffmpeg/bin/ffmpeg -hide_banner -v fatal -nostats -y -bitexact -i "orig0.${filetype_array[0]}" -vn -sn -dn -map_metadata -1 -map 0:a:0 -c:a libmp3lame -b:a 128k -ar 44100 -ac 2 "orig/orig-128.mp3" </dev/null
+        fi
         if [ "${#fileid_array[@]}" -gt 1 ]; then
           echo 'ffconcat version 1.0' > orig.ffcat
           for i in ${!fileid_array[@]}; do
@@ -105,6 +124,20 @@ jobs:
           done
         else
           ./ffmpeg/bin/ffmpeg -hide_banner -v fatal -nostats -y -bitexact -i "orig0.${filetype_array[0]}" -vn -sn -dn -map_metadata -1 -map 0:a:0 -c:a libmp3lame -b:a 320k -ar 44100 -ac 2 "orig/orig-320.mp3" </dev/null
+        fi
+        if [ "${#fileid_array[@]}" -gt 1 ]; then
+          echo 'ffconcat version 1.0' > orig.ffcat
+          for i in ${!fileid_array[@]}; do
+            ./ffmpeg/bin/ffmpeg -hide_banner -v fatal -nostats -y -bitexact -i "orig$i.${filetype_array[$i]}" -vn -sn -dn -map_metadata -1 -map 0:a:0 -c:a flac -sample_fmt s16 -ar 44100 -ac 2 "temp$i.flac" </dev/null
+            echo "file temp$i.flac" >> orig.ffcat
+          done
+          ./ffmpeg/bin/ffmpeg -hide_banner -v fatal -nostats -y -bitexact -i orig.ffcat -vn -sn -dn -map_metadata -1 -c copy "orig/orig.flac"
+          rm orig.ffcat
+          for i in ${!fileid_array[@]}; do
+            rm "temp$i.flac"
+          done
+        else
+          ./ffmpeg/bin/ffmpeg -hide_banner -v fatal -nostats -y -bitexact -i "orig0.${filetype_array[0]}" -vn -sn -dn -map_metadata -1 -map 0:a:0 -c:a flac -sample_fmt s16 -ar 44100 -ac 2 "orig/orig.flac" </dev/null
         fi
         if [ "${#fileid_array[@]}" -gt 1 ]; then
           for i in ${!fileid_array[@]}; do
