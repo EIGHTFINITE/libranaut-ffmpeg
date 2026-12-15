@@ -49,45 +49,48 @@ jobs:
         if [ "${#fileid_array[@]}" -gt 1 ]; then
           for i in ${!fileid_array[@]}; do
             libranaut_mediainfo=$(mediainfo "orig$i.${filetype_array[$i]}" | grep -m 1 "Bit rate mode" | head -1)
-            if [[ "${libranaut_mediainfo: -8}" != 'Constant' ]]; then
+            echo "${libranaut_mediainfo: -8}"
+            if [[ "${libranaut_mediainfo: -8}" != '' && "${libranaut_mediainfo: -8}" != 'Constant' ]]; then
               libranaut_bitrate="320k"
               break
             fi
           done
         else
           libranaut_mediainfo=$(mediainfo "orig0.${filetype_array[0]}" | grep -m 1 "Bit rate mode" | head -1)
-          if [[ "${libranaut_mediainfo: -8}" != 'Constant' ]]; then
+          echo "${libranaut_mediainfo: -8}"
+          if [[ "${libranaut_mediainfo: -8}" != '' && "${libranaut_mediainfo: -8}" != 'Constant' ]]; then
             libranaut_bitrate="320k"
           fi
         fi
-        if [ "${#fileid_array[@]}" -gt 1 ]; then
+        if [ "${libranaut_bitrate::-1}" -ge 320 ]; then
+          :
+        elif [ "${#fileid_array[@]}" -gt 1 ]; then
           for i in ${!fileid_array[@]}; do
-            if [ "${libranaut_bitrate::-1}" -lt 320 ]; then
-              libranaut_capture=$(./ffmpeg/bin/ffmpeg -hide_banner -v info -nostats -y -bitexact -i "orig$i.${filetype_array[$i]}" -vn -sn -dn -map_metadata -1 -map 0:a:0 -f null - 3>&1 >&2 2>&3 3>&- | grep -m 1 'Audio:' | head -1)
-              IFS=',' read -r -a libranaut_capture <<< "$libranaut_capture"
-              for i in ${!libranaut_capture[@]}; do
-                if [[ ${libranaut_capture[$i]: -5} == ' kb/s' ]]; then
-                  if [ "${libranaut_capture[$i]::-5}" -gt "${libranaut_bitrate::-1}" ]; then
-                    libranaut_bitrate="${libranaut_capture[$i]::-5}k"
-                  fi
-                  break
+            libranaut_mediainfo=$(./ffmpeg/bin/ffmpeg -hide_banner -v info -nostats -y -bitexact -i "orig$i.${filetype_array[$i]}" -vn -sn -dn -map_metadata -1 -map 0:a:0 -f null - 3>&1 >&2 2>&3 3>&- | grep -m 1 'Audio:' | head -1)
+            IFS=',' read -r -a libranaut_mediainfo <<< "$libranaut_mediainfo"
+            for i in ${!libranaut_mediainfo[@]}; do
+              if [[ ${libranaut_mediainfo[$i]: -5} == ' kb/s' ]]; then
+                echo "${libranaut_mediainfo[$i]::-5}k"
+                if [ "${libranaut_mediainfo[$i]::-5}" -gt "${libranaut_bitrate::-1}" ]; then
+                  libranaut_bitrate="${libranaut_mediainfo[$i]::-5}k"
                 fi
-              done
-            else
+                break
+              fi
+            done
+            if [ "${libranaut_bitrate::-1}" -ge 320 ]; then
               break
             fi
           done
         else
-          if [ "${libranaut_bitrate::-1}" -lt 320 ]; then
-            libranaut_capture=$(./ffmpeg/bin/ffmpeg -hide_banner -v info -nostats -y -bitexact -i "orig0.${filetype_array[0]}" -vn -sn -dn -map_metadata -1 -map 0:a:0 -f null - 3>&1 >&2 2>&3 3>&- | grep -m 1 'Audio:' | head -1)
-            IFS=',' read -r -a libranaut_capture <<< "$libranaut_capture"
-            for i in ${!libranaut_capture[@]}; do
-              if [[ ${libranaut_capture[$i]: -5} == ' kb/s' ]]; then
-                libranaut_bitrate="${libranaut_capture[$i]::-5}k"
-                break
-              fi
-            done
-          fi
+          libranaut_mediainfo=$(./ffmpeg/bin/ffmpeg -hide_banner -v info -nostats -y -bitexact -i "orig0.${filetype_array[0]}" -vn -sn -dn -map_metadata -1 -map 0:a:0 -f null - 3>&1 >&2 2>&3 3>&- | grep -m 1 'Audio:' | head -1)
+          IFS=',' read -r -a libranaut_mediainfo <<< "$libranaut_mediainfo"
+          for i in ${!libranaut_mediainfo[@]}; do
+            if [[ ${libranaut_mediainfo[$i]: -5} == ' kb/s' ]]; then
+              echo "${libranaut_mediainfo[$i]::-5}k"
+              libranaut_bitrate="${libranaut_mediainfo[$i]::-5}k"
+              break
+            fi
+          done
         fi
         if [[ "$libranaut_bitrate" == '0k' ]]; then
           libranaut_bitrate='128k'
